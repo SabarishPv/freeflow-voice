@@ -79,11 +79,11 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         ui = new Ui(this);
         store = new Store(this);
-        setupWindow();
 
         root = new FrameLayout(this);
         root.setBackgroundColor(ui.bg);
         setContentView(root);
+        setupWindow(); // must run after setContentView: the insets controller needs the decor view
         root.setOnApplyWindowInsetsListener((v, ins) -> {
             int l, t, r, bt;
             if (Build.VERSION.SDK_INT >= 30) {

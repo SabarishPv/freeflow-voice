@@ -22,6 +22,15 @@ open --ei tab 1; shot 03_dictionary
 open --ei tab 2; shot 04_history
 open --ei tab 3; shot 05_settings
 open --ei tab 0 --ez focusTry true; shot 06_keyboard 5
+# Tap the keyboard's mic (found via its accessibility label), record ~3s, tap again.
+tap_mic() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  B=$(adb shell cat /sdcard/ui.xml | grep -o 'content-desc="Dictate"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
+  set -- $B
+  if [ -n "$4" ]; then adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); else echo "mic button not found"; fi
+}
+tap_mic; shot 06b_keyboard_recording 3
+tap_mic; shot 06c_keyboard_after 6
 
 # Dark mode
 adb shell cmd uimode night yes
@@ -33,3 +42,4 @@ adb logcat -d '*:E' | grep -iE "freeflow|AndroidRuntime" > "$OUT/errors.txt"
 echo "===== CRASH LOG ====="; cat "$OUT/crash.txt"; head -80 "$OUT/errors.txt"
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | head
 ls -la "$OUT"
+if grep -q "FATAL EXCEPTION" "$OUT/crash.txt"; then echo "APP CRASHED"; exit 1; fi
