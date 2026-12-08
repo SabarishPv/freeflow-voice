@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.freeflow.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.freeflow.app'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    // Keep the APK tiny: English-only resources, no AndroidX, full R8 shrinking.
+    androidResources {
+        localeFilters += ['en']
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Sign with the debug key so the APK installs out of the box.
+            // Replace with your own keystore before publishing anywhere.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        resources.excludes += ['META-INF/**', 'kotlin/**', '**.properties']
+    }
+    dependenciesInfo {
+        includeInApk false
+        includeInBundle false
+    }
+}
+// No dependencies — only the Android framework.
