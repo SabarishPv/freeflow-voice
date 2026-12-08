@@ -6,6 +6,14 @@ mkdir -p "$OUT"
 adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done; sleep 10
 adb install -r "$APK"
 adb logcat -c
+kb() {  # focus the Try-it field and wait until the keyboard window is actually shown
+  sleep 4; adb shell input tap 540 1425
+  for i in $(seq 1 30); do
+    adb shell dumpsys input_method | grep -qE "mInputShown=true|isInputViewShown=true" && break; sleep 1; adb shell input tap 540 1425
+  done
+  echo "keyboard shown after ~${i}s"; adb shell dumpsys input_method | grep -E "mCurMethodId|mInputShown|InputViewShown" | head -5
+  sleep 4
+}
 shot() { sleep "${2:-3}"; adb exec-out screencap -p > "$OUT/$1.png"; }
 open() { adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity "$@"; }
 
@@ -26,7 +34,7 @@ open --ez demo true --ei tab 0; shot 02_home
 open --ei tab 1; shot 03_dictionary
 open --ei tab 2; shot 04_history
 open --ei tab 3; shot 05_settings
-open --ei tab 0; sleep 3; adb shell input tap 540 1425; shot 06_keyboard 4
+open --ei tab 0; kb; shot 06_keyboard 1
 # Tap the keyboard's mic (found via its accessibility label), record ~3s, tap again.
 tap_mic() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
@@ -40,7 +48,7 @@ tap_mic; shot 06c_keyboard_after 6
 # Dark mode
 adb shell cmd uimode night yes
 open --ei tab 0; shot 07_home_dark
-open --ei tab 0; sleep 3; adb shell input tap 540 1425; shot 08_keyboard_dark 4
+open --ei tab 0; kb; shot 08_keyboard_dark 1
 adb shell cmd uimode night no
 adb logcat -d -b crash > "$OUT/crash.txt"
 echo "===== IME LOG ====="; adb logcat -d | grep -iE "InputMethod|method\.xml|FlowKeyboard|freeflow" | grep -viE "ActivityTaskManager" | head -40
