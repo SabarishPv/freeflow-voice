@@ -26,7 +26,7 @@ open --ez demo true --ei tab 0; shot 02_home
 open --ei tab 1; shot 03_dictionary
 open --ei tab 2; shot 04_history
 open --ei tab 3; shot 05_settings
-open --ei tab 0 --ez focusTry true; shot 06_keyboard 5
+open --ei tab 0; sleep 3; adb shell input tap 540 1425; shot 06_keyboard 4
 # Tap the keyboard's mic (found via its accessibility label), record ~3s, tap again.
 tap_mic() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
@@ -40,7 +40,7 @@ tap_mic; shot 06c_keyboard_after 6
 # Dark mode
 adb shell cmd uimode night yes
 open --ei tab 0; shot 07_home_dark
-open --ei tab 0 --ez focusTry true; shot 08_keyboard_dark 5
+open --ei tab 0; sleep 3; adb shell input tap 540 1425; shot 08_keyboard_dark 4
 adb shell cmd uimode night no
 adb logcat -d -b crash > "$OUT/crash.txt"
 echo "===== IME LOG ====="; adb logcat -d | grep -iE "InputMethod|method\.xml|FlowKeyboard|freeflow" | grep -viE "ActivityTaskManager" | head -40
