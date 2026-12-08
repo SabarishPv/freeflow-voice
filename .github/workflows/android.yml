@@ -19,9 +19,8 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      # GitHub's Ubuntu runners ship with the Android SDK preinstalled (ANDROID_HOME).
-      - uses: android-actions/setup-android@v3
-
+      # GitHub's Ubuntu runners ship with the Android SDK preinstalled (ANDROID_HOME),
+      # so no setup action is needed; Gradle fetches any missing platform itself.
       - name: Build release APK
         run: |
           chmod +x gradlew
