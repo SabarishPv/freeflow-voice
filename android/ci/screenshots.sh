@@ -15,6 +15,9 @@ open; shot 01_onboarding
 
 # Grant setup steps, then visit every tab with sample data
 adb shell pm grant $PKG android.permission.RECORD_AUDIO
+sleep 5
+echo "===== IME LIST ====="; adb shell ime list -a -s
+adb shell dumpsys package $PKG | grep -iE -A4 "InputMethod|FlowKeyboard" | head -30
 adb shell ime enable $PKG/.FlowKeyboard
 adb shell ime set $PKG/.FlowKeyboard
 open --ez demo true --ei tab 0; shot 02_home
@@ -38,6 +41,7 @@ open --ei tab 0; shot 07_home_dark
 open --ei tab 0 --ez focusTry true; shot 08_keyboard_dark 5
 adb shell cmd uimode night no
 adb logcat -d -b crash > "$OUT/crash.txt"
+echo "===== IME LOG ====="; adb logcat -d | grep -iE "InputMethod|method\.xml|FlowKeyboard|freeflow" | grep -viE "ActivityTaskManager" | head -40
 adb logcat -d '*:E' | grep -iE "freeflow|AndroidRuntime" > "$OUT/errors.txt"
 echo "===== CRASH LOG ====="; cat "$OUT/crash.txt"; head -80 "$OUT/errors.txt"
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | head

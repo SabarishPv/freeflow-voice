@@ -310,7 +310,8 @@ public class MainActivity extends Activity {
             item.addView(pill, new LinearLayout.LayoutParams(ui.dp(60), ui.dp(32)));
             TextView lbl = ui.text(TAB_LABELS[i], 12, sel ? ui.text : ui.muted, sel ? Ui.MEDIUM : android.graphics.Typeface.DEFAULT);
             lbl.setPadding(0, ui.dp(4), 0, 0);
-            item.addView(lbl);
+            lbl.setGravity(Gravity.CENTER);
+            item.addView(lbl, new LinearLayout.LayoutParams(-2, -2));
             item.setOnClickListener(v -> { if (tab != idx) { tab = idx; renderMain(); } });
             nav.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
