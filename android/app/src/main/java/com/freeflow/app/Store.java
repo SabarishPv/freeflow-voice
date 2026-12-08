@@ -48,6 +48,29 @@ final class Store {
     void put(String k, String v) { p.edit().putString(k, v).apply(); }
     void put(String k, boolean v) { p.edit().putBoolean(k, v).apply(); }
 
+    boolean onboarded() { return p.getBoolean("onboarded", false); }
+
+    // ---- usage stats (kept even when history is off; numbers only) ----
+    long statWords() { return p.getLong("sw", 0); }
+    long statSessions() { return p.getLong("ss", 0); }
+    double statSeconds() { return p.getFloat("sec", 0f); }
+    void recordStats(String text, double seconds) {
+        int words = text.trim().isEmpty() ? 0 : text.trim().split("\\s+").length;
+        p.edit().putLong("sw", statWords() + words).putLong("ss", statSessions() + 1)
+                .putFloat("sec", (float) (statSeconds() + seconds)).apply();
+    }
+
+    void setDictionary(List<String> words) { put("dict", String.join("\n", words)); }
+
+    void setSnippets(Map<String, String> m) {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, String> e : m.entrySet()) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(e.getKey()).append(" = ").append(e.getValue().replace("\n", "\\n"));
+        }
+        put("snip", sb.toString());
+    }
+
     /** One term per line. */
     String dictionaryRaw() { return p.getString("dict", ""); }
     List<String> dictionary() {
@@ -118,7 +141,9 @@ final class Store {
     }
 
     synchronized void addHistory(String text, String app, double seconds) {
-        if (!keepHistory() || text.isEmpty()) return;
+        if (text.isEmpty()) return;
+        recordStats(text, seconds);
+        if (!keepHistory()) return;
         try {
             JSONArray old = history();
             JSONArray out = new JSONArray();

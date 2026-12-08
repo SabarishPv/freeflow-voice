@@ -1,9 +1,7 @@
 package com.freeflow.app;
 
 import android.annotation.SuppressLint;
-import android.content.Context;
-import android.graphics.Color;
-import android.graphics.Typeface;
+import android.graphics.Insets;
 import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
@@ -15,9 +13,12 @@ import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -26,22 +27,29 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * FreeFlow voice keyboard.
+ * FreeFlow Voice keyboard.
  *  • Tap the mic → speak → tap again → cleaned text is typed into any app.
- *  • ✨ Edit: select text, tap ✨, then speak an instruction ("make it more polite").
+ *  • Select text, tap ✨, speak an instruction → the selection is rewritten.
  * Audio lives only in memory for one dictation and is wiped right after the request.
  */
 public class FlowKeyboard extends InputMethodService {
-    private static final int BG = 0xFF111827, KEY = 0xFF1F2937, ACCENT = 0xFF6366F1, REC = 0xFFEF4444;
+    private static final int REC = 0xFFEF4444;
 
     private final Recorder recorder = new Recorder();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private Store store;
+    private Ui ui;
 
-    private TextView status, mic, edit;
+    private int kbBg, keyBg, keyFg;
+    private TextView status;
+    private KeyboardViews.MicButton mic;
+    private KeyboardViews.WaveView wave;
+    private FrameLayout sparkle;
+    private ImageView sparkleIcon;
     private boolean commandArmed, busy;
     private long startedAt;
+    private boolean statusIsError;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -49,45 +57,68 @@ public class FlowKeyboard extends InputMethodService {
     }
 
     @Override public View onCreateInputView() {
-        Context c = this;
-        LinearLayout root = new LinearLayout(c);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
-        int pad = dp(8);
-        root.setPadding(pad, pad, pad, pad);
+        ui = new Ui(this);
+        kbBg = ui.dark ? 0xFF111318 : 0xFFE9EBF1;
+        keyBg = ui.dark ? 0xFF2A2E38 : 0xFFFFFFFF;
+        keyFg = ui.dark ? 0xFFE5E7EB : 0xFF1F2937;
 
-        status = new TextView(c);
-        status.setTextColor(0xFF9CA3AF);
-        status.setTextSize(13);
+        LinearLayout root = ui.vbox();
+        root.setBackgroundColor(kbBg);
+        root.setPadding(ui.dp(8), ui.dp(10), ui.dp(8), ui.dp(8));
+        root.setOnApplyWindowInsetsListener((v, ins) -> {
+            int bottom = Build.VERSION.SDK_INT >= 30
+                    ? ins.getInsets(WindowInsets.Type.navigationBars()).bottom
+                    : ins.getSystemWindowInsetBottom();
+            v.setPadding(ui.dp(8), ui.dp(10), ui.dp(8), ui.dp(8) + bottom);
+            return ins;
+        });
+
+        // Status line / waveform (same slot)
+        FrameLayout top = new FrameLayout(this);
+        status = ui.text("", 13.5f, ui.muted, Ui.MEDIUM);
         status.setGravity(Gravity.CENTER);
-        status.setPadding(0, 0, 0, dp(6));
-        root.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        status.setSingleLine(true);
+        status.setEllipsize(TextUtils.TruncateAt.END);
+        top.addView(status, new FrameLayout.LayoutParams(-1, -1));
+        wave = new KeyboardViews.WaveView(this, ui.dark ? 0xFFFCA5A5 : REC);
+        wave.setVisibility(View.GONE);
+        top.addView(wave, new FrameLayout.LayoutParams(ui.dp(180), -1, Gravity.CENTER));
+        root.addView(top, new LinearLayout.LayoutParams(-1, ui.dp(26)));
 
-        LinearLayout row = new LinearLayout(c);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView sw = key("🌐", v -> switchKeyboard());
-        sw.setOnLongClickListener(v -> { imm().showInputMethodPicker(); return true; });
-        edit = key("✨", v -> toggleCommand());
-        mic = key("🎙", v -> onMic());
-        mic.setTextSize(30);
-        TextView back = key("⌫", null);
+        // Main row: 🌐 ✨  [ MIC ]  ⌫ ⏎
+        LinearLayout row = ui.hbox();
+        row.setPadding(0, ui.dp(8), 0, ui.dp(8));
+        FrameLayout globe = iconKey(R.drawable.ic_globe, v -> switchKeyboard());
+        globe.setOnLongClickListener(v -> { imm().showInputMethodPicker(); return true; });
+        globe.setContentDescription("Switch keyboard");
+        sparkle = iconKey(R.drawable.ic_sparkle, v -> toggleCommand());
+        sparkle.setContentDescription("Edit selection by voice");
+        sparkleIcon = (ImageView) sparkle.getChildAt(0);
+        FrameLayout back = iconKey(R.drawable.ic_backspace, null);
+        back.setContentDescription("Delete");
         repeatOnHold(back, this::backspace);
-        row.addView(sw, weight(1));
-        row.addView(edit, weight(1));
-        row.addView(mic, weight(2.4f, dp(76)));
-        row.addView(back, weight(1));
+        FrameLayout enter = iconKey(R.drawable.ic_enter, v -> enter());
+        enter.setContentDescription("Enter");
+
+        mic = new KeyboardViews.MicButton(this, ui.accent == 0xFF8B8BFF ? 0xFF6D6DF5 : ui.accent, REC, 0xFF64748B);
+        mic.setOnClickListener(v -> onMic());
+
+        row.addView(globe, keyLp(1, 52));
+        row.addView(sparkle, keyLp(1, 52));
+        row.addView(mic, new LinearLayout.LayoutParams(0, ui.dp(84), 1.6f));
+        row.addView(back, keyLp(1, 52));
+        row.addView(enter, keyLp(1, 52));
         root.addView(row);
 
-        LinearLayout row2 = new LinearLayout(c);
-        row2.setPadding(0, dp(6), 0, 0);
-        TextView comma = key(",", v -> commit(","));
-        TextView space = key("space", v -> commit(" "));
-        TextView dot = key(".", v -> commit("."));
-        TextView enter = key("⏎", v -> enter());
-        row2.addView(comma, weight(1));
-        row2.addView(space, weight(4));
-        row2.addView(dot, weight(1));
-        row2.addView(enter, weight(1.4f));
+        // Bottom row: , [space] . ?
+        LinearLayout row2 = ui.hbox();
+        row2.addView(charKey(",", ","), keyLp(1, 46));
+        TextView space = charKey("FreeFlow", " ");
+        space.setTextColor(ui.muted);
+        space.setTextSize(13);
+        row2.addView(space, keyLp(4.2f, 46));
+        row2.addView(charKey(".", "."), keyLp(1, 46));
+        row2.addView(charKey("?", "?"), keyLp(1, 46));
         root.addView(row2);
 
         refresh();
@@ -97,6 +128,7 @@ public class FlowKeyboard extends InputMethodService {
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         commandArmed = false;
+        statusIsError = false;
         refresh();
     }
 
@@ -117,25 +149,24 @@ public class FlowKeyboard extends InputMethodService {
     private void onMic() {
         if (busy) return;
         if (recorder.isRecording()) { finishRecording(); return; }
-        if (store.apiKey().isEmpty()) { setStatus("Open the FreeFlow app and add your Groq key"); return; }
+        if (store.apiKey().isEmpty()) { error("Add your Groq key in the FreeFlow app"); return; }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            setStatus("Open the FreeFlow app to allow the microphone");
+            error("Allow the microphone in the FreeFlow app");
             return;
         }
-        if (!recorder.start(level -> main.post(() -> {
-            if (mic != null) { float s = 1f + level * 0.25f; mic.setScaleX(s); mic.setScaleY(s); }
-        }))) {
-            setStatus("Microphone unavailable");
+        if (!recorder.start(level -> main.post(() -> { mic.setLevel(level); wave.push(level); }))) {
+            error("Microphone unavailable");
             return;
         }
         startedAt = System.currentTimeMillis();
+        statusIsError = false;
         mic.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         refresh();
     }
 
     private void finishRecording() {
         final byte[] pcm = recorder.stop();
-        mic.setScaleX(1); mic.setScaleY(1);
+        mic.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         final double seconds = (System.currentTimeMillis() - startedAt) / 1000.0;
         if (pcm.length < Recorder.RATE * 2 * 0.3) { Arrays.fill(pcm, (byte) 0); refresh(); return; }
 
@@ -147,11 +178,11 @@ public class FlowKeyboard extends InputMethodService {
 
         busy = true;
         commandArmed = false;
-        setStatus(command ? "Editing…" : "Transcribing…");
-        refreshButtons();
+        refresh();
+        setStatus(command ? "Rewriting…" : "Transcribing…", ui.muted);
 
         worker.execute(() -> {
-            String result = null, error = null;
+            String result = null, err = null;
             byte[] wav = Recorder.toWav(pcm);
             Arrays.fill(pcm, (byte) 0);
             try {
@@ -163,12 +194,12 @@ public class FlowKeyboard extends InputMethodService {
                 result = command ? Groq.chat(key, store.llmModel(), TextFormatter.COMMAND_SYSTEM,
                         "Instruction: " + raw + "\n\nText:\n" + selected) : format(raw, pkg, before);
             } catch (Exception e) {
-                error = e.getMessage();
+                err = e.getMessage();
             } finally {
                 if (wav != null) Arrays.fill(wav, (byte) 0);
             }
-            final String out = result, err = error;
-            main.post(() -> deliver(out, err, command, pkg, before, seconds));
+            final String out = result, error = err;
+            main.post(() -> deliver(out, error, command, pkg, before, seconds));
         });
     }
 
@@ -187,10 +218,10 @@ public class FlowKeyboard extends InputMethodService {
         }
     }
 
-    private void deliver(String text, String error, boolean command, String pkg, CharSequence before, double seconds) {
+    private void deliver(String text, String err, boolean command, String pkg, CharSequence before, double seconds) {
         busy = false;
-        if (error != null) { setStatus("⚠ " + error); refreshButtons(); return; }
-        if (TextUtils.isEmpty(text)) { setStatus("Didn't catch that"); refreshButtons(); return; }
+        if (err != null) { error(err); return; }
+        if (TextUtils.isEmpty(text)) { error("Didn't catch that — try again"); return; }
         String out = text;
         if (!command && before != null && before.length() > 0) {
             char last = before.charAt(before.length() - 1);
@@ -199,6 +230,7 @@ public class FlowKeyboard extends InputMethodService {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(out, 1);
         store.addHistory(text, pkg, seconds);
+        statusIsError = false;
         refresh();
     }
 
@@ -207,14 +239,10 @@ public class FlowKeyboard extends InputMethodService {
     private void toggleCommand() {
         InputConnection ic = getCurrentInputConnection();
         CharSequence sel = ic == null ? null : ic.getSelectedText(0);
-        if (TextUtils.isEmpty(sel)) { setStatus("Select some text first, then tap ✨"); return; }
+        if (TextUtils.isEmpty(sel)) { error("Select some text first, then tap ✨"); return; }
         commandArmed = !commandArmed;
+        statusIsError = false;
         refresh();
-    }
-
-    private void commit(String s) {
-        InputConnection ic = getCurrentInputConnection();
-        if (ic != null) ic.commitText(s, 1);
     }
 
     private void backspace() {
@@ -227,11 +255,13 @@ public class FlowKeyboard extends InputMethodService {
 
     private void enter() {
         EditorInfo info = getCurrentInputEditorInfo();
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
         int action = info == null ? EditorInfo.IME_ACTION_NONE : info.imeOptions & EditorInfo.IME_MASK_ACTION;
         boolean multiLine = info != null && (info.inputType & EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
         if (!multiLine && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED
                 && (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0) {
-            getCurrentInputConnection().performEditorAction(action);
+            ic.performEditorAction(action);
         } else {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
         }
@@ -247,37 +277,79 @@ public class FlowKeyboard extends InputMethodService {
 
     private InputMethodManager imm() { return (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE); }
 
-    // ---------------- UI helpers ----------------
+    // ---------------- state → UI ----------------
 
     private void refresh() {
-        if (status == null) return;
-        if (recorder.isRecording()) setStatus(commandArmed ? "Listening for your edit… tap to finish" : "Listening… tap to finish");
-        else if (commandArmed) setStatus("✨ Speak an instruction for the selected text");
-        else if (store.apiKey().isEmpty()) setStatus("Open the FreeFlow app and add your Groq key");
-        else setStatus("Tap the mic and speak");
-        refreshButtons();
-    }
-
-    private void refreshButtons() {
         if (mic == null) return;
-        bg(mic, recorder.isRecording() ? REC : (busy ? 0xFF374151 : ACCENT));
-        mic.setText(busy ? "…" : (recorder.isRecording() ? "■" : "🎙"));
-        bg(edit, commandArmed ? ACCENT : KEY);
+        boolean rec = recorder.isRecording();
+        mic.setState(busy ? KeyboardViews.MicButton.BUSY : rec ? KeyboardViews.MicButton.RECORDING : KeyboardViews.MicButton.IDLE);
+        wave.setVisibility(rec ? View.VISIBLE : View.GONE);
+        status.setVisibility(rec ? View.INVISIBLE : View.VISIBLE);
+        if (!rec) wave.clear();
+
+        sparkle.setBackground(keyShape(commandArmed ? ui.accent : keyBg));
+        sparkleIcon.getDrawable().setTint(commandArmed ? 0xFFFFFFFF : keyFg);
+
+        if (statusIsError || busy) return;
+        if (commandArmed) setStatus("✨ Tap the mic and say how to change the selection", ui.accent);
+        else if (store.apiKey().isEmpty()) setStatus("Open FreeFlow to add your Groq key", ui.muted);
+        else setStatus("Tap to speak", ui.muted);
     }
 
-    private void setStatus(String s) { if (status != null) status.setText(s); }
+    private void error(String msg) {
+        statusIsError = true;
+        refresh();
+        setStatus(msg, ui.danger);
+        main.removeCallbacks(clearError);
+        main.postDelayed(clearError, 4000);
+    }
 
-    private TextView key(String label, View.OnClickListener l) {
-        TextView t = new TextView(this);
-        t.setText(label);
-        t.setTextColor(Color.WHITE);
-        t.setTextSize(18);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+    private final Runnable clearError = () -> { statusIsError = false; refresh(); };
+
+    private void setStatus(String s, int color) {
+        if (status == null) return;
+        status.setText(s);
+        status.setTextColor(color);
+    }
+
+    // ---------------- key widgets ----------------
+
+    private GradientDrawable keyShape(int color) {
+        GradientDrawable g = ui.shape(color, 12);
+        return g;
+    }
+
+    private FrameLayout iconKey(int icon, View.OnClickListener l) {
+        FrameLayout f = new FrameLayout(this);
+        f.setBackground(keyShape(keyBg));
+        f.setElevation(ui.dark ? 0 : ui.dp(1));
+        ImageView i = ui.icon(icon, keyFg, 22);
+        f.addView(i, new FrameLayout.LayoutParams(ui.dp(22), ui.dp(22), Gravity.CENTER));
+        if (l != null) {
+            f.setForeground(ui.ripple(null, 12));
+            f.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); l.onClick(v); });
+        }
+        return f;
+    }
+
+    private TextView charKey(String label, String commit) {
+        TextView t = ui.text(label, 20, keyFg, Ui.MEDIUM);
         t.setGravity(Gravity.CENTER);
-        t.setMinHeight(dp(50));
-        bg(t, KEY);
-        if (l != null) t.setOnClickListener(l);
+        t.setBackground(keyShape(keyBg));
+        t.setElevation(ui.dark ? 0 : ui.dp(1));
+        t.setForeground(ui.ripple(null, 12));
+        t.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            InputConnection ic = getCurrentInputConnection();
+            if (ic != null) ic.commitText(commit, 1);
+        });
         return t;
+    }
+
+    private LinearLayout.LayoutParams keyLp(float weight, int heightDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ui.dp(heightDp), weight);
+        lp.setMargins(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3));
+        return lp;
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -287,29 +359,14 @@ public class FlowKeyboard extends InputMethodService {
         v.setOnTouchListener((view, e) -> {
             if (e.getAction() == MotionEvent.ACTION_DOWN) {
                 action.run();
+                view.setPressed(true);
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 main.postDelayed(loop[0], 400);
             } else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
+                view.setPressed(false);
                 main.removeCallbacks(loop[0]);
             }
             return true;
         });
     }
-
-    private void bg(View v, int color) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
-        g.setCornerRadius(dp(12));
-        v.setBackground(g);
-    }
-
-    private LinearLayout.LayoutParams weight(float w) { return weight(w, dp(50)); }
-
-    private LinearLayout.LayoutParams weight(float w, int h) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, h, w);
-        lp.setMargins(dp(3), 0, dp(3), 0);
-        return lp;
-    }
-
-    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 }
