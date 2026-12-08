@@ -18,6 +18,8 @@ adb shell pm grant $PKG android.permission.RECORD_AUDIO
 sleep 5
 echo "===== IME LIST ====="; adb shell ime list -a -s
 adb shell dumpsys package $PKG | grep -iE -A4 "InputMethod|FlowKeyboard" | head -30
+for i in $(seq 1 45); do adb shell ime list -a -s | grep -q "$PKG/.FlowKeyboard" && break; sleep 2; done
+echo "IME registered after ~$((i*2))s"; adb shell ime list -a -s
 adb shell ime enable $PKG/.FlowKeyboard
 adb shell ime set $PKG/.FlowKeyboard
 open --ez demo true --ei tab 0; shot 02_home
