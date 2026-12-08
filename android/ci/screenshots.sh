@@ -7,7 +7,7 @@ adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d '\r
 adb install -r "$APK"
 adb logcat -c
 kb() {  # focus the Try-it field and wait until the keyboard window is actually shown
-  sleep 4; adb shell input tap 540 1425
+  adb shell ime enable $PKG/.FlowKeyboard >/dev/null; adb shell ime set $PKG/.FlowKeyboard; sleep 4; adb shell input tap 540 1425
   for i in $(seq 1 30); do
     adb shell dumpsys input_method | grep -qE "mInputShown=true|isInputViewShown=true" && break; sleep 1; adb shell input tap 540 1425
   done
