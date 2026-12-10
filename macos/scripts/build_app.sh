@@ -3,9 +3,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SWIFT=/Library/Developer/CommandLineTools/usr/bin/swift; [[ -x $SWIFT ]] || SWIFT=swift   # Xcode/CLT toolchain has the SwiftUI macro plugins
-"$SWIFT" build -c release --arch arm64 2>&1 | grep -vE "^\[[0-9]+/[0-9]+\]" || true
-BIN=".build/arm64-apple-macosx/release/FreeFlow"
-[[ -x "$BIN" ]] || BIN=".build/release/FreeFlow"
+# Universal binary (Apple silicon + Intel). Falls back to arm64-only if that fails.
+BIN=""
+if "$SWIFT" build -c release --arch arm64 --arch x86_64 2>&1 | grep -vE "^\[[0-9]+/[0-9]+\]"; then
+  for b in .build/out/Products/Release/FreeFlow .build/apple/Products/Release/FreeFlow; do [[ -x "$b" ]] && BIN="$b" && break; done
+fi
+if [[ -z "$BIN" ]]; then
+  echo "Universal build unavailable, building arm64 only"
+  "$SWIFT" build -c release --arch arm64 2>&1 | grep -vE "^\[[0-9]+/[0-9]+\]" || true
+  BIN=".build/arm64-apple-macosx/release/FreeFlow"; [[ -x "$BIN" ]] || BIN=".build/release/FreeFlow"
+fi
+echo "Architectures: $(lipo -archs "$BIN")"
 APP="build/FreeFlow.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
