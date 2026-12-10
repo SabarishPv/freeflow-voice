@@ -1,0 +1,75 @@
+name: Release
+
+# Push a tag like v1.0.0 to build both apps and publish a GitHub Release.
+# Run manually (workflow_dispatch) to build the files without publishing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build universal app and zip
+        run: |
+          macos/scripts/build_app.sh
+          macos/scripts/package_zip.sh
+          lipo -archs macos/build/FreeFlow.app/Contents/MacOS/FreeFlow
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FreeFlow-macOS
+          path: macos/build/FreeFlow-macOS.zip
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build release APK (signed with the release key)
+        working-directory: android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE_B64" ] || { echo "::error::ANDROID_KEYSTORE_B64 secret is missing"; exit 1; }
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          echo "$KEYSTORE_B64" | base64 -d > "$ANDROID_KEYSTORE_PATH"
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/FreeFlow-Android.apk"
+          rm -f "$ANDROID_KEYSTORE_PATH"
+      - name: Refuse a debug-signed APK
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          CERTS=$("$APKSIGNER" verify --print-certs FreeFlow-Android.apk)
+          echo "$CERTS"
+          if echo "$CERTS" | grep -q "CN=Android Debug"; then echo "::error::APK is debug-signed"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FreeFlow-Android
+          path: FreeFlow-Android.apk
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la
+          gh release create "$GITHUB_REF_NAME" FreeFlow-macOS.zip FreeFlow-Android.apk \
+            --repo "$GITHUB_REPOSITORY" --title "FreeFlow $GITHUB_REF_NAME" --generate-notes
