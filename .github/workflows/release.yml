@@ -16,7 +16,10 @@ jobs:
         run: |
           macos/scripts/build_app.sh
           macos/scripts/package_zip.sh
-          lipo -archs macos/build/FreeFlow.app/Contents/MacOS/FreeFlow
+          BIN=macos/build/FreeFlow.app/Contents/MacOS/FreeFlow
+          lipo -archs "$BIN"
+          # The README promises Intel support: never ship an Apple-silicon-only build.
+          lipo -archs "$BIN" | grep -qw x86_64 && lipo -archs "$BIN" | grep -qw arm64 || { echo "::error::FreeFlow is not universal"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: FreeFlow-macOS

@@ -33,9 +33,10 @@ Latest version and release notes: **[Releases](https://github.com/SabarishPv/fre
 Requires macOS 13 (Ventura) or newer, on Apple silicon or Intel.
 
 1. **[Download FreeFlow-macOS.zip](https://github.com/SabarishPv/freeflow-voice/releases/latest/download/FreeFlow-macOS.zip)**, unzip it, and drag **FreeFlow.app** into **Applications**.
-2. **Open it the first time.** FreeFlow is free and isn't registered with Apple, so macOS will warn about an "unidentified developer". To get past it:
-   - Right-click FreeFlow.app, choose **Open**, then click **Open** again, **or**
-   - go to System Settings → Privacy & Security, scroll down, and click **Open Anyway**.
+2. **Open it the first time.** FreeFlow is free and isn't registered with Apple, so macOS will block it the first time with a warning about an unknown developer. To allow it:
+   1. Double-click FreeFlow.app and click **Done** on the warning.
+   2. Go to System Settings → **Privacy & Security**, scroll down, and click **Open Anyway** next to FreeFlow. Confirm with your password.
+   3. On macOS 14 or older you can instead right-click FreeFlow.app → **Open** → **Open**.
 3. **Allow the microphone** when asked.
 4. **Allow Accessibility:** System Settings → Privacy & Security → Accessibility → turn on **FreeFlow**. It needs this for the Fn hotkey and to type text into other apps.
 5. **Make Fn free for FreeFlow:** System Settings → Keyboard → "Press 🌐 key to" → **Do Nothing**. (Prefer another key? Settings → General → **Hold to talk** also offers Right ⌥ Option or Right ⌘ Command.)
@@ -50,7 +51,7 @@ Requires macOS 13 (Ventura) or newer, on Apple silicon or Intel.
 ```bash
 brew install whisper-cpp
 mkdir -p ~/Library/Application\ Support/FreeFlow/models
-curl -L -o ~/Library/Application\ Support/FreeFlow/models/ggml-small-q5_1.bin \
+curl -fL -o ~/Library/Application\ Support/FreeFlow/models/ggml-small-q5_1.bin \
   https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
 ```
 
@@ -86,7 +87,7 @@ Requires Android 8.0 or newer. FreeFlow is a **keyboard**, so it works in every 
 3. Open **FreeFlow** and follow the setup:
    1. Allow the **microphone**.
    2. **Enable** the FreeFlow keyboard, then **switch** to it.
-   3. Paste your **[Groq key](#get-a-free-groq-api-key)**, tap **Save**, then **Test connection**.
+   3. Tap **Add key**, paste your **[Groq key](#get-a-free-groq-api-key)**, and tap **Save**. To check it works, open the **Settings** tab and tap **Test connection**.
 
 ### Using it on Android
 
@@ -122,16 +123,16 @@ Yes. The app is free. The offline engine costs nothing, and Groq's free tier is 
 Yes. The Mac app runs on Apple silicon and Intel.
 
 **Why does macOS say it's from an unidentified developer?**
-FreeFlow isn't registered with Apple's paid developer program. Use right-click → Open the first time, as described above.
+FreeFlow isn't registered with Apple's paid developer program. Allow it once in System Settings → Privacy & Security → **Open Anyway**, as described above.
 
 **FreeFlow stopped typing after I updated it.**
-macOS sometimes resets permissions for unsigned apps. In System Settings → Privacy & Security → Accessibility, remove FreeFlow, add it again, and turn it on.
+Because FreeFlow isn't signed by Apple, macOS resets its Accessibility permission on every update. In System Settings → Privacy & Security → Accessibility, remove FreeFlow (−), add it again (+), and turn it on.
 
 **Pressing Fn opens the emoji picker or dictation instead.**
 Set System Settings → Keyboard → "Press 🌐 key to" → **Do Nothing**.
 
 **How do I update?**
-Download the latest version from the links above and install it over the old one. Your settings and history are kept.
+Download the latest version from the links above and install it over the old one. Your settings and history are kept. On Mac, turn Accessibility back on afterwards (see above).
 
 **Windows?**
 Coming soon.
